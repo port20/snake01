@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Snake</title>
+<style>
+*{box-sizing:border-box}
+html,body{
+ margin:0;width:100%;height:100%;
+ overflow:hidden;background:#000;
+ font-family:Arial,sans-serif;color:#fff;
+ touch-action:none;
+}
+body{display:flex;align-items:center;justify-content:center}
+#wrap{
+ width:min(94vw,520px);
+ max-height:90vh;
+ position:relative;
+}
+canvas{
+ width:100%;height:auto;max-height:90vh;
+ display:block;object-fit:contain;
+}
+#score{
+ position:absolute;top:-35px;left:4px;
+ font-size:14px;color:#888;letter-spacing:1px;
+}
+#message{
+ position:absolute;inset:0;
+ display:flex;align-items:center;justify-content:center;
+ color:#888;font-size:13px;letter-spacing:2px;
+ pointer-events:none;text-align:center;
+}
+</style>
+</head>
+<body>
+<div id="wrap">
+ <div id="score">0</div>
+ <canvas id="game" width="520" height="780"></canvas>
+ <div id="message">TAP OR PRESS AN ARROW KEY</div>
+</div>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const scoreBox = document.getElementById("score");
+const message = document.getElementById("message");
+
+const W = 520, H = 780;
+const spacing = 20;
+const cols = 26, rows = 39;
+
+let snake = [];
+let food = {x:15,y:12};
+let direction = {x:1,y:0};
+let nextDirection = {x:1,y:0};
+let score = 0;
+let playing = false;
+let timer = null;
+
+function newGame(){
+  clearInterval(timer);
+  snake = [
+    {x:10,y:19},{x:9,y:19},{x:8,y:19},
+    {x:7,y:19},{x:6,y:19}
+  ];
+  direction = {x:1,y:0};
+  nextDirection = {x:1,y:0};
+  score = 0;
+  scoreBox.textContent = "0";
+  playing = true;
+  message.style.display = "none";
+  placeFood();
+  draw();
+  timer = setInterval(update,125);
+}
+
+function placeFood(){
+  do{
+    food = {
+      x:Math.floor(Math.random()*cols),
+      y:Math.floor(Math.random()*rows)
+    };
+  }while(snake.some(p=>p.x===food.x && p.y===food.y));
+}
+
+function setDirection(x,y){
+  if(!playing){
+    newGame();
+    return;
+  }
+  if(x === -direction.x && y === -direction.y) return;
+  nextDirection = {x,y};
+}
+
+document.addEventListener("keydown",e=>{
+  const keys = {
+    ArrowUp:[0,-1],ArrowDown:[0,1],
+    ArrowLeft:[-1,0],ArrowRight:[1,0],
+    w:[0,-1],s:[0,1],a:[-1,0],d:[1,0],
+    W:[0,-1],S:[0,1],A:[-1,0],D:[1,0]
+  };
+  if(keys[e.key]){
+    e.preventDefault();
+    if(!playing) newGame();
+    setDirection(...keys[e.key]);
+  }
+  if(e.key === " " && !playing){
+    e.preventDefault();
+    newGame();
+  }
+});
+
+let touchX = 0, touchY = 0;
+canvas.addEventListener("touchstart",e=>{
+  touchX = e.touches[0].clientX;
+  touchY = e.touches[0].clientY;
+  if(!playing) newGame();
+},{passive:true});
+
+canvas.addEventListener("touchend",e=>{
+  const dx = e.changedTouches[0].clientX-touchX;
+  const dy = e.changedTouches[0].clientY-touchY;
+  if(Math.max(Math.abs(dx),Math.abs(dy)) < 12) return;
+  if(Math.abs(dx)>Math.abs(dy)) setDirection(Math.sign(dx),0);
+  else setDirection(0,Math.sign(dy));
+},{passive:true});
+
+canvas.addEventListener("click",()=>{
+  if(!playing) newGame();
+});
+
+function update(){
+  if(!playing) return;
+
+  direction = {...nextDirection};
+
+  // Open edges: leaving one side enters from the opposite side.
+  const head = {
+    x:(snake[0].x+direction.x+cols)%cols,
+    y:(snake[0].y+direction.y+rows)%rows
+  };
+
+  const eating = head.x===food.x && head.y===food.y;
+  const bodyToCheck = eating ? snake : snake.slice(0,-1);
+
+  if(bodyToCheck.some(p=>p.x===head.x && p.y===head.y)){
+    gameOver();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if(eating){
+    score += 10;
+    scoreBox.textContent = String(score);
+    placeFood();
+    clearInterval(timer);
+    timer = setInterval(update,Math.max(65,125-score/5));
+  }else{
+    snake.pop();
+  }
+
+  draw();
+}
+
+function circle(x,y,r,color){
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0,0,W,H);
+
+  // Fine dotted background.
+  for(let y=10;y<H;y+=spacing){
+    for(let x=10;x<W;x+=spacing){
+      circle(x,y,1.15,"#202329");
+    }
+  }
+
+  // Food.
+  circle(food.x*spacing+10,food.y*spacing+10,6,"#1685ff");
+
+  // Snake body.
+  for(let i=snake.length-1;i>=1;i--){
+    const p = snake[i];
+    circle(p.x*spacing+10,p.y*spacing+10,
+           Math.max(5.2,8-i*.025),"#1685ff");
+  }
+
+  // Head.
+  const head = snake[0];
+  const hx = head.x*spacing+10;
+  const hy = head.y*spacing+10;
+  circle(hx,hy,9,"#1685ff");
+
+  // Small black eyes, oriented in the direction of travel.
+  let eye1,eye2;
+  if(direction.x===1){
+    eye1=[hx+3,hy-4]; eye2=[hx+3,hy+4];
+  }else if(direction.x===-1){
+    eye1=[hx-3,hy-4]; eye2=[hx-3,hy+4];
+  }else if(direction.y===-1){
+    eye1=[hx-4,hy-3]; eye2=[hx+4,hy-3];
+  }else{
+    eye1=[hx-4,hy+3]; eye2=[hx+4,hy+3];
+  }
+  circle(eye1[0],eye1[1],1.5,"#000");
+  circle(eye2[0],eye2[1],1.5,"#000");
+}
+
+function gameOver(){
+  playing = false;
+  clearInterval(timer);
+  message.textContent = "GAME OVER · TAP TO RESTART";
+  message.style.display = "flex";
+}
+
+draw();
+</script>
+</body>
+</html>
